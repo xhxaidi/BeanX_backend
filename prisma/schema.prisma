@@ -1,0 +1,201 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+
+enum RoastLevel {
+  LIGHT
+  MEDIUM_LIGHT
+  MEDIUM
+  MEDIUM_DARK
+  DARK
+}
+
+enum BrewSource {
+  AI
+  USER
+}
+
+enum GrindSizeUnit {
+  CLICKS
+  MICRONS
+}
+
+// A passport entry is either an origin coffee the user brewed, or a café cup they logged.
+enum EntryType {
+  ORIGIN
+  CAFE
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  FULFILLED
+  CANCELLED
+}
+
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  clerkId   String   @unique // Clerk auth subject (user_…)
+  email     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  brew     Brew[]
+  passport Passport[]
+
+  // Social graph ("shared craft") — who this user follows and who follows them.
+  following Follow[] @relation("follower")
+  followers Follow[] @relation("following")
+
+  // Commerce — restock orders placed by this user.
+  orders Order[]
+}
+
+model Bean {
+  id             String     @id @default(uuid()) @db.Uuid
+  name           String
+  tastingNotes   String[]
+  coffeeCategory String // coffee grading - S graded or specialty graded
+  variety        String // arabica/robusta
+  roastProfile   RoastLevel
+  processMethod  String?
+  origin         String?
+  estateFarm     String?
+  altitude       String?
+  passport       Passport[]
+  brew           Brew[]
+  products       Product[]
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+}
+
+model Brew {
+  id              String         @id @default(uuid()) @db.Uuid
+  user            User           @relation(fields: [userId], references: [id])
+  userId          String         @db.Uuid
+  source          BrewSource
+  technique       String?
+  brewMethod      String?
+  brewingTool     String?
+  waterTemp       Float?
+  grindSizeUnit   GrindSizeUnit?
+  grindSize       Float?
+  inBeanWeight    Float?
+  outBeanWeight   Float?
+  waterVolume     Float?
+  bloomTime       Float?
+  brewTime        Float?
+  brewingGuide    String?
+  difficultyLevel Int?
+
+  acidity   Int?
+  body      Int?
+  sweetness Int?
+
+  beans Bean[]
+
+  // A brew may be the primary brew of a passport entry (see Passport.primaryBrew).
+  primaryOf Passport[] @relation("primaryBrew")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Passport {
+  id     String @id @default(uuid()) @db.Uuid
+  user   User   @relation(fields: [userId], references: [id])
+  userId String @db.Uuid
+  bean   Bean   @relation(fields: [beanId], references: [id])
+  beanId String @db.Uuid
+
+  personalTastingNotes String?
+  rating               Int? // 1–5 stars (validated in the route layer)
+  entryType            EntryType @default(ORIGIN)
+  cafeName             String? // set when entryType == CAFE
+
+  // The entry's primary brew method; extra methods are the other Brews on this bean.
+  primaryBrew   Brew?   @relation("primaryBrew", fields: [primaryBrewId], references: [id])
+  primaryBrewId String? @db.Uuid
+
+  // Sharing ("a note across the bar") — a public, read-only recipe link.
+  shareId  String  @unique @default(cuid())
+  isPublic Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, beanId])
+  @@index([beanId])
+  @@index([primaryBrewId])
+}
+
+// Follow graph — following taste you trust. No counts surfaced (see PRODUCT.md).
+model Follow {
+  id          String   @id @default(uuid()) @db.Uuid
+  follower    User     @relation("follower", fields: [followerId], references: [id])
+  followerId  String   @db.Uuid
+  following   User     @relation("following", fields: [followingId], references: [id])
+  followingId String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, followingId])
+  @@index([followingId])
+}
+
+// Commerce — roaster catalog the user can restock from.
+model Roaster {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String
+  country   String?
+  url       String?
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Product {
+  id         String   @id @default(uuid()) @db.Uuid
+  roaster    Roaster  @relation(fields: [roasterId], references: [id])
+  roasterId  String   @db.Uuid
+  bean       Bean?    @relation(fields: [beanId], references: [id])
+  beanId     String?  @db.Uuid
+  name       String
+  priceCents Int
+  currency   String   @default("USD")
+  url        String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  orders Order[]
+
+  @@index([roasterId])
+  @@index([beanId])
+}
+
+model Order {
+  id        String      @id @default(uuid()) @db.Uuid
+  user      User        @relation(fields: [userId], references: [id])
+  userId    String      @db.Uuid
+  product   Product     @relation(fields: [productId], references: [id])
+  productId String      @db.Uuid
+  quantity  Int         @default(1)
+  status    OrderStatus @default(PENDING)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([userId])
+  @@index([productId])
+}
