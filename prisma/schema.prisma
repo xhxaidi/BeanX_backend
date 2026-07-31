@@ -48,11 +48,14 @@ model User {
   id        String   @id @default(uuid()) @db.Uuid
   clerkId   String   @unique // Clerk auth subject (user_…)
   email     String   @unique
+  name      String? // display name (settable via PATCH /me; searchable)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   brew     Brew[]
+  brewLogs BrewLog[]
   passport Passport[]
+  drinks   Drink[]
 
   // Social graph ("shared craft") — who this user follows and who follows them.
   following Follow[] @relation("follower")
@@ -140,6 +143,44 @@ model Passport {
   @@unique([userId, beanId])
   @@index([beanId])
   @@index([primaryBrewId])
+
+  brewLogs BrewLog[]
+}
+
+// A user-created drink (latte, espresso tonic, signature pour…) — the Drinks pane of the
+// passport. Optionally linked to a café by name; `signature` marks it as the user's own.
+model Drink {
+  id          String   @id @default(uuid()) @db.Uuid
+  user        User     @relation(fields: [userId], references: [id])
+  userId      String   @db.Uuid
+  name        String
+  description String?
+  cafeName    String? // "logged at" café link
+  signature   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// One performed brew session (the stopwatch flow). Separate from Brew, which is a
+// *recipe*: logging sessions as Brew rows would pollute the method carousel and the
+// method distribution. Powers the Stats tab's cups count and weekly frequency.
+model BrewLog {
+  id         String    @id @default(uuid()) @db.Uuid
+  user       User      @relation(fields: [userId], references: [id])
+  userId     String    @db.Uuid
+  passport   Passport? @relation(fields: [passportId], references: [id], onDelete: SetNull)
+  passportId String?   @db.Uuid
+
+  brewMethod  String? // denormalized ("V60") so logs survive entry deletion
+  durationSec Int // actual elapsed time
+  targetSec   Int? // the recipe's target brew time
+  steps       Json? // timestamp log: [{ label: "Bloom", at: 0 }, ...]
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // Follow graph — following taste you trust. No counts surfaced (see PRODUCT.md).

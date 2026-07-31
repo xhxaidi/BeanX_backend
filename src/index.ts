@@ -5,6 +5,7 @@ import { cors } from "@elysiajs/cors";
 import { authRoutes } from "./routes/auth";
 import { scanRoutes } from "./routes/scan";
 import { brewRoutes } from "./routes/brew";
+import { brewLogRoutes } from "./routes/brewlog";
 import { passportRoutes } from "./routes/passport";
 import { statsRoutes } from "./routes/stats";
 import { exploreRoutes } from "./routes/explore";
@@ -28,6 +29,7 @@ export const app = new Elysia()
   .use(authRoutes)
   .use(scanRoutes)
   .use(brewRoutes)
+  .use(brewLogRoutes)
   .use(passportRoutes)
   .use(statsRoutes)
   .use(socialRoutes)
